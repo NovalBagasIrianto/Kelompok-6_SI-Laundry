@@ -12,11 +12,18 @@ function cek(string $nama, array $hasil, bool $harapOk, ?string $harapCode = nul
     echo ($lulus ? '✅ ' : '❌ ') . $nama . " → {$hasil['code']}: {$hasil['message']}<br>";
 }
 
-echo '<h3>Pelanggan</h3>';
+echo '<h3>Belum login (N-03)</h3>';
+unset($_SESSION['peran']);
+cek('Cari pelanggan', $p->listPelanggan(), false, 'BELUM_LOGIN');
+cek('Tambah pelanggan', $p->createPelanggan(['nama_pelanggan' => 'X']), false, 'BELUM_LOGIN');
+cek('Lihat layanan', $l->listLayanan(), false, 'BELUM_LOGIN');
+
+echo '<h3>Pelanggan sebagai Kasir</h3>';
+$_SESSION['peran'] = 'Kasir';
 $budi = $p->createPelanggan(['nama_pelanggan' => 'Budi', 'no_hp' => '081234567890', 'alamat' => 'Jl. Mawar 5']);
-cek('Lengkap', $budi, true);
+cek('Tambah lengkap', $budi, true);
 $siti = $p->createPelanggan(['nama_pelanggan' => 'Siti']);
-cek('Tanpa HP/alamat', $siti, true);
+cek('Tambah tanpa HP/alamat', $siti, true);
 cek('Nama kosong', $p->createPelanggan(['nama_pelanggan' => '']), false, 'VALIDASI_GAGAL');
 cek('HP salah format', $p->createPelanggan(['nama_pelanggan' => 'Ani', 'no_hp' => 'abc']), false, 'VALIDASI_GAGAL');
 cek('Cari nama "bud"', $p->listPelanggan('bud'), true);
@@ -27,15 +34,21 @@ echo count($p->listPelanggan('zzz')['data']) === 0
 cek('Ubah alamat', $p->updatePelanggan($budi['data']['id_pelanggan'] ?? 0, ['alamat' => 'Jl. Melati 9']), true);
 cek('Ubah id tidak ada', $p->updatePelanggan(99999, ['alamat' => 'x']), false, 'TIDAK_DITEMUKAN');
 
-echo '<h3>Layanan (sebagai Kasir)</h3>';
+echo '<h3>Pelanggan sebagai Admin (hanya mencari)</h3>';
+$_SESSION['peran'] = 'Admin';
+cek('Admin cari pelanggan', $p->listPelanggan('bud'), true);
+cek('Admin tambah ditolak', $p->createPelanggan(['nama_pelanggan' => 'Y']), false, 'AKSES_DITOLAK');
+cek('Admin ubah ditolak', $p->updatePelanggan($budi['data']['id_pelanggan'] ?? 0, ['alamat' => 'z']), false, 'AKSES_DITOLAK');
+
+echo '<h3>Layanan sebagai Kasir</h3>';
 $_SESSION['peran'] = 'Kasir';
+cek('Kasir lihat layanan aktif', $l->listLayanan(true), true);
 cek('Kasir tambah ditolak', $l->createLayanan([
     'nama_layanan' => 'Cuci Uji', 'jenis_hitung' => 'Kiloan', 'harga' => 7000, 'satuan' => 'kg',
 ]), false, 'AKSES_DITOLAK');
 cek('Kasir ubah ditolak', $l->updateLayanan(1, ['harga' => 9999]), false, 'AKSES_DITOLAK');
-cek('Kasir lihat daftar', $l->listLayanan(), true);
 
-echo '<h3>Layanan (sebagai Admin)</h3>';
+echo '<h3>Layanan sebagai Admin</h3>';
 $_SESSION['peran'] = 'Admin';
 $r = $l->createLayanan([
     'nama_layanan' => 'Cuci Uji', 'jenis_hitung' => 'Kiloan', 'harga' => 7000, 'satuan' => 'kg', 'estimasi_hari' => 2,
@@ -63,4 +76,5 @@ foreach ([$budi, $siti] as $x) {
         $db->prepare('DELETE FROM pelanggan WHERE id_pelanggan = ?')->execute([$x['data']['id_pelanggan']]);
     }
 }
+unset($_SESSION['peran']);
 echo '<p><i>Data uji sudah dibersihkan.</i></p>';

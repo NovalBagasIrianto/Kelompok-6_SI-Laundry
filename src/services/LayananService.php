@@ -13,11 +13,17 @@ class LayananService
         return ['ok' => false, 'code' => $code, 'message' => $msg, 'data' => null];
     }
 
-    // B-05: satu-satunya tempat cek Admin.
-    // Kalau kunci session Raihan berbeda, ubah di sini saja.
-    private function adalahAdmin(): bool
+    // N-03 + B-05. Kalau kunci session Raihan berbeda, ubah di sini saja.
+    private function cekAkses(array $boleh, string $pesanTolak): ?array
     {
-        return ($_SESSION['peran'] ?? '') === 'Admin';
+        $peran = $_SESSION['peran'] ?? '';
+        if ($peran === '') {
+            return $this->gagal('BELUM_LOGIN', 'Silakan login terlebih dahulu');
+        }
+        if (!in_array($peran, $boleh, true)) {
+            return $this->gagal('AKSES_DITOLAK', $pesanTolak);
+        }
+        return null;
     }
 
     private function validasi(array $in, bool $lengkap): ?array
@@ -44,9 +50,13 @@ class LayananService
         return null;
     }
 
-    // F-04: semua peran boleh melihat
+    // Admin (proses 3.0) dan Kasir (dibaca proses 4.3 saat membuat pesanan)
     public function listLayanan(bool $hanyaAktif = false): array
     {
+        if ($err = $this->cekAkses(['Admin', 'Kasir'], 'Tidak boleh melihat data layanan')) {
+            return $err;
+        }
+
         $sql = 'SELECT id_layanan, nama_layanan, jenis_hitung, harga, satuan,
                        estimasi_hari, status_aktif
                 FROM layanan';
@@ -58,11 +68,11 @@ class LayananService
         return $this->ok('Daftar layanan', $this->db->query($sql)->fetchAll());
     }
 
-    // F-04 + B-05: tambah (Admin saja)
+    // B-05: Admin saja
     public function createLayanan(array $in): array
     {
-        if (!$this->adalahAdmin()) {
-            return $this->gagal('AKSES_DITOLAK', 'Hanya Admin yang boleh menambah layanan');
+        if ($err = $this->cekAkses(['Admin'], 'Hanya Admin yang boleh menambah layanan')) {
+            return $err;
         }
         if ($err = $this->validasi($in, true)) {
             return $err;
@@ -85,11 +95,11 @@ class LayananService
         ]);
     }
 
-    // F-04 + B-05: ubah, termasuk aktif/nonaktif lewat status_aktif (Admin saja)
+    // B-05: Admin saja. Aktif/nonaktif lewat status_aktif (1/0)
     public function updateLayanan(int $id, array $in): array
     {
-        if (!$this->adalahAdmin()) {
-            return $this->gagal('AKSES_DITOLAK', 'Hanya Admin yang boleh mengubah layanan');
+        if ($err = $this->cekAkses(['Admin'], 'Hanya Admin yang boleh mengubah layanan')) {
+            return $err;
         }
         if ($err = $this->validasi($in, false)) {
             return $err;

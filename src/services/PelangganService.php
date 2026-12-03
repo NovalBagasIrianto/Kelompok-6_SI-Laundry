@@ -13,6 +13,19 @@ class PelangganService
         return ['ok' => false, 'code' => $code, 'message' => $msg, 'data' => null];
     }
 
+    // N-03 + pembatasan peran. Kunci session ada di satu tempat ini.
+    private function cekAkses(array $boleh, string $pesanTolak): ?array
+    {
+        $peran = $_SESSION['peran'] ?? '';
+        if ($peran === '') {
+            return $this->gagal('BELUM_LOGIN', 'Silakan login terlebih dahulu');
+        }
+        if (!in_array($peran, $boleh, true)) {
+            return $this->gagal('AKSES_DITOLAK', $pesanTolak);
+        }
+        return null;
+    }
+
     private function validasi(array $in, bool $wajibNama): ?array
     {
         if ($wajibNama || array_key_exists('nama_pelanggan', $in)) {
@@ -27,9 +40,13 @@ class PelangganService
         return null;
     }
 
-    // F-03: daftar + cari berdasarkan nama atau no HP
+    // DFD 2.0: Admin dan Kasir boleh mencari
     public function listPelanggan(?string $keyword = null): array
     {
+        if ($err = $this->cekAkses(['Admin', 'Kasir'], 'Tidak boleh melihat data pelanggan')) {
+            return $err;
+        }
+
         $sql = 'SELECT id_pelanggan, nama_pelanggan, no_hp, alamat FROM pelanggan';
         $par = [];
 
@@ -43,12 +60,15 @@ class PelangganService
         $st = $this->db->prepare($sql);
         $st->execute($par);
 
-        return $this->ok('Daftar pelanggan', $st->fetchAll());
+        return $this->ok('Hasil pencarian pelanggan', $st->fetchAll());
     }
 
-    // F-03: tambah (HP dan alamat opsional)
+    // DFD 2.0: pencatatan dilakukan oleh Kasir (HP dan alamat opsional)
     public function createPelanggan(array $in): array
     {
+        if ($err = $this->cekAkses(['Kasir'], 'Hanya Kasir yang boleh mencatat pelanggan')) {
+            return $err;
+        }
         if ($err = $this->validasi($in, true)) {
             return $err;
         }
@@ -67,9 +87,12 @@ class PelangganService
         ]);
     }
 
-    // F-03: ubah
+    // SRS F-03 (ubah). Tidak tergambar di DFD, dibatasi ke Kasir seperti pencatatan.
     public function updatePelanggan(int $id, array $in): array
     {
+        if ($err = $this->cekAkses(['Kasir'], 'Hanya Kasir yang boleh mengubah data pelanggan')) {
+            return $err;
+        }
         if ($err = $this->validasi($in, false)) {
             return $err;
         }
