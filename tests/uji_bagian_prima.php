@@ -9,7 +9,7 @@ if (!$cli) {
     header('Content-Type: text/html; charset=utf-8');
     echo '<div style="font-family:Consolas,monospace;font-size:14px;line-height:1.5">';
 }
-require_once __DIR__ . '/../src/config/database_api.php';
+require_once __DIR__ . '/../src/config/database.php';
 require_once __DIR__ . '/../src/services/BaseService.php';
 require_once __DIR__ . '/../src/services/PelangganService.php';
 require_once __DIR__ . '/../src/services/LayananService.php';

@@ -7,55 +7,70 @@ class AuthService
 
     public function __construct(?PDO $db = null)
     {
-        $this->db = $db ?? getDbConnection();
+        $this->db = $db ?? (function_exists('getDbApi') ? getDbApi() : getDbConnection());
     }
 
     /**
-     * F-01 & N-02: Login menggunakan username & password hash (password_verify).
+     * F-01 & N-02: Login menggunakan username & password hash (password_verify) pada tabel users.
      */
     public function login(string $username, string $password): array
     {
-        ensureSessionStarted();
-
-        $username = trim($username);
-        if ($username === '' || $password === '') {
-            return resultError('Username dan password wajib diisi.', 'VALIDATION_ERROR');
+        if (function_exists('ensureSessionStarted')) {
+            ensureSessionStarted();
+        } elseif (session_status() === PHP_SESSION_NONE) {
+            session_start();
         }
 
-        $sql = 'SELECT id_petugas, nama_petugas, username, password, peran, status_aktif
-                FROM PETUGAS
+        $username = strtolower(trim($username));
+        if ($username === '' || $password === '') {
+            return $this->err('Username dan password wajib diisi.', 'VALIDATION_ERROR');
+        }
+
+        $sql = 'SELECT id_user, nama, username, email, password, role, status_akun
+                FROM users
                 WHERE username = :username
                 LIMIT 1';
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute(['username' => $username]);
-        $petugas = $stmt->fetch();
+        $user = $stmt->fetch();
 
-        if (!is_array($petugas) || !password_verify($password, (string) $petugas['password'])) {
-            return resultError('Username atau password salah.', 'INVALID_CREDENTIALS');
+        if (!is_array($user) || !password_verify($password, (string) $user['password'])) {
+            return $this->err('Username atau password salah.', 'INVALID_CREDENTIALS');
         }
 
-        if ((int) ($petugas['status_aktif'] ?? 0) !== 1) {
-            return resultError('Akun petugas tidak aktif. Hubungi Admin.', 'INACTIVE_ACCOUNT');
+        if (($user['status_akun'] ?? '') !== 'aktif') {
+            return $this->err('Akun tidak aktif. Hubungi Admin.', 'INACTIVE_ACCOUNT');
         }
 
         session_regenerate_id(true);
 
         $sessionUser = [
-            'id_petugas'   => (int) $petugas['id_petugas'],
-            'nama_petugas' => (string) $petugas['nama_petugas'],
-            'username'     => (string) $petugas['username'],
-            'peran'        => (string) $petugas['peran'],
+            'id_user'  => (int) $user['id_user'],
+            'nama'     => (string) $user['nama'],
+            'username' => (string) $user['username'],
+            'peran'    => (string) $user['role'],
         ];
 
+        // Kunci session standar untuk BaseService (PelangganService, LayananService, dll.)
+        $_SESSION['id_user']  = $sessionUser['id_user'];
+        $_SESSION['nama']     = $sessionUser['nama'];
+        $_SESSION['username'] = $sessionUser['username'];
+        $_SESSION['peran']    = $sessionUser['peran'];
+
+        // Alias kompatibilitas jika file di public/ masih membaca $_SESSION['petugas']
         $_SESSION['petugas'] = $sessionUser;
 
-        return resultOk('Login berhasil.', $sessionUser, 'OK');
+        return $this->sukses('Login berhasil.', $sessionUser);
     }
 
     public function logout(): array
     {
-        ensureSessionStarted();
+        if (function_exists('ensureSessionStarted')) {
+            ensureSessionStarted();
+        } elseif (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
 
         $_SESSION = [];
 
@@ -77,16 +92,42 @@ class AuthService
 
         session_destroy();
 
-        return resultOk('Logout berhasil.', null, 'OK');
+        return $this->sukses('Logout berhasil.', null);
     }
 
     public function getCurrentUser(): array
     {
-        $user = getAuthenticatedUser();
-        if ($user === null) {
-            return resultError('Belum ada sesi login aktif.', 'UNAUTHENTICATED');
+        if (function_exists('ensureSessionStarted')) {
+            ensureSessionStarted();
+        } elseif (session_status() === PHP_SESSION_NONE) {
+            session_start();
         }
 
-        return resultOk('Data sesi petugas aktif.', $user, 'OK');
+        if (!isset($_SESSION['id_user'], $_SESSION['peran'])) {
+            return $this->err('Belum ada sesi login aktif.', 'UNAUTHENTICATED');
+        }
+
+        $user = [
+            'id_user'  => (int) $_SESSION['id_user'],
+            'nama'     => (string) ($_SESSION['nama'] ?? ''),
+            'username' => (string) ($_SESSION['username'] ?? ''),
+            'peran'    => (string) $_SESSION['peran'],
+        ];
+
+        return $this->sukses('Data sesi pengguna aktif.', $user);
+    }
+
+    private function sukses(string $msg, mixed $data = null): array
+    {
+        return function_exists('resultOk')
+            ? resultOk($msg, $data, 'OK')
+            : ['ok' => true, 'code' => 'OK', 'message' => $msg, 'data' => $data];
+    }
+
+    private function err(string $msg, string $code): array
+    {
+        return function_exists('resultError')
+            ? resultError($msg, $code)
+            : ['ok' => false, 'code' => $code, 'message' => $msg, 'data' => null];
     }
 }
