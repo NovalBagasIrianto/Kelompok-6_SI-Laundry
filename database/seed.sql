@@ -1,25 +1,20 @@
--- Data Awal (Seed) Sistem Informasi Laundry
--- Jalankan SETELAH schema.sql. Hanya mengisi tabel PETUGAS dan LAYANAN.
--- Kata sandi contoh (HANYA untuk pengujian, ganti sebelum dipakai sungguhan):
---   admin  -> admin123
---   kasir1 -> kasir123
--- Kolom password berisi hash bcrypt (hasil password_hash() PHP), bukan teks biasa.
+SET @pw = '$2y$10$DvxADPWwxeZJ0zQxwaLkpeAQcIQYRMT0aKsL6huG8czDGwn8NVq3W';
 
-USE db_si_laundry;
+INSERT INTO users (id_user, nama, username, email, password, alamat, role) VALUES
+ (1, 'Sari',       'sari',    'sari@laundrybersih.test',    @pw, 'Jl. Mawar 12', 'Pelanggan'),
+ (2, 'Budi',       'budi',    'budi@laundrybersih.test',    @pw, NULL,           'Pelanggan'),
+ (3, 'Rina',       'rina',    'rina@laundrybersih.test',    @pw, NULL,           'Kasir'),
+ (4, 'Doni',       'doni',    'doni@laundrybersih.test',    @pw, NULL,           'Kurir'),
+ (5, 'Bu Lestari', 'lestari', 'lestari@laundrybersih.test', @pw, NULL,           'Pemilik'),
+ (6, 'Admin',      'admin',   'admin@laundrybersih.test',   @pw, NULL,           'Admin');
 
--- --------------------------------------------------------
--- PETUGAS: 1 Admin (Pemilik) dan 1 Kasir
--- --------------------------------------------------------
-INSERT INTO PETUGAS (nama, username, password, peran, aktif) VALUES
-('Pemilik Laundry', 'admin',  '$2y$10$QI.qQrygZGlbTITacphOCeiUZfRWd4UxJj9kS3pMALTKvmCsqn.Fm', 'Admin', TRUE),
-('Kasir Satu',      'kasir1', '$2y$10$ItHyZyt913zi8LDyk0aJQOBlHSEWEd/NTPyqC5aGryXuxuQvEVi2W', 'Kasir', TRUE);
+INSERT INTO layanan (id_layanan, nama_layanan, deskripsi) VALUES
+ (1, 'Cuci Reguler',       'Cuci dan setrika reguler'),
+ (2, 'Cuci Express',       'Selesai dalam sehari'),
+ (3, 'Selimut & Bedcover', 'Cuci barang besar');
 
--- --------------------------------------------------------
--- LAYANAN: 4 contoh (2 kiloan, 2 satuan), termasuk 1 Express
--- Express = layanan tersendiri: harga lebih tinggi, estimasi lebih singkat
--- --------------------------------------------------------
-INSERT INTO LAYANAN (nama_layanan, jenis_hitung, harga, satuan, estimasi_hari, aktif) VALUES
-('Cuci Setrika Reguler', 'Kiloan',  7000.00, 'kg',  3, TRUE),
-('Cuci Setrika Express', 'Kiloan', 12000.00, 'kg',  1, TRUE),
-('Bed Cover',            'Satuan', 30000.00, 'pcs', 4, TRUE),
-('Jaket',                'Satuan', 15000.00, 'pcs', 3, TRUE);
+INSERT INTO tarif (id_tarif, id_layanan, nama_tarif, harga, satuan, estimasi_hari) VALUES
+ (1, 1, 'Cuci kiloan',        7000,  'kg',  2),
+ (2, 1, 'Cuci + setrika',     9000,  'kg',  3),
+ (3, 2, 'Express 1 hari',     14000, 'kg',  1),
+ (4, 3, 'Selimut / bedcover', 25000, 'pcs', 4);

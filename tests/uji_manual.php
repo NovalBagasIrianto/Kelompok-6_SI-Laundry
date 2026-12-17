@@ -40,6 +40,8 @@ cek('Admin cari pelanggan', $p->listPelanggan('bud'), true);
 cek('Admin tambah ditolak', $p->createPelanggan(['nama_pelanggan' => 'Y']), false, 'AKSES_DITOLAK');
 cek('Admin ubah ditolak', $p->updatePelanggan($budi['data']['id_pelanggan'] ?? 0, ['alamat' => 'z']), false, 'AKSES_DITOLAK');
 
+$_SESSION['id_admin'] = (int) $db->query('SELECT MIN(id_admin) FROM admin')->fetchColumn();
+
 echo '<h3>Layanan sebagai Kasir</h3>';
 $_SESSION['peran'] = 'Kasir';
 cek('Kasir lihat layanan aktif', $l->listLayanan(true), true);

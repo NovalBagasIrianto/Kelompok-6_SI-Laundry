@@ -1,126 +1,123 @@
 <?php
-class PelangganService
+/**
+ * F-03: data pelanggan = tabel users dengan role Pelanggan.
+ * Pelanggan berakun (mendaftar sendiri) dan pelanggan tamu (dicatat Kasir, status_akun 'tamu').
+ * Admin dan Kasir boleh mencari; Kasir yang mencatat dan mengubah (DFD).
+ */
+class PelangganService extends BaseService
 {
-    public function __construct(private PDO $db) {}
-
-    private function ok(string $msg, $data = null): array
-    {
-        return ['ok' => true, 'code' => 'OK', 'message' => $msg, 'data' => $data];
-    }
-
-    private function gagal(string $code, string $msg): array
-    {
-        return ['ok' => false, 'code' => $code, 'message' => $msg, 'data' => null];
-    }
-
-    // N-03 + pembatasan peran. Kunci session ada di satu tempat ini.
-    private function cekAkses(array $boleh, string $pesanTolak): ?array
-    {
-        $peran = $_SESSION['peran'] ?? '';
-        if ($peran === '') {
-            return $this->gagal('BELUM_LOGIN', 'Silakan login terlebih dahulu');
-        }
-        if (!in_array($peran, $boleh, true)) {
-            return $this->gagal('AKSES_DITOLAK', $pesanTolak);
-        }
-        return null;
-    }
-
     private function validasi(array $in, bool $wajibNama): ?array
     {
-        if ($wajibNama || array_key_exists('nama_pelanggan', $in)) {
-            if (trim($in['nama_pelanggan'] ?? '') === '') {
-                return $this->gagal('VALIDASI_GAGAL', 'Nama pelanggan wajib diisi');
+        if ($wajibNama || array_key_exists('nama', $in)) {
+            $n = trim((string) ($in['nama'] ?? ''));
+            if ($n === '' || mb_strlen($n) > 100) {
+                return $this->gagal('VALIDASI_GAGAL', 'Nama pelanggan wajib diisi (maksimal 100 karakter)');
             }
         }
-        $hp = trim($in['no_hp'] ?? '');
-        if ($hp !== '' && !preg_match('/^[0-9+\-\s]{8,15}$/', $hp)) {
-            return $this->gagal('VALIDASI_GAGAL', 'Format no HP tidak valid');
+        $hp = trim((string) ($in['no_hp'] ?? ''));
+        if ($hp !== '' && !preg_match('/^[0-9+\-\s]{8,20}$/', $hp)) {
+            return $this->gagal('VALIDASI_GAGAL', 'Format no HP tidak valid (8-20 karakter)');
         }
         return null;
     }
 
-    // DFD 2.0: Admin dan Kasir boleh mencari
+    // Terima kunci lama "nama_pelanggan" sebagai alias "nama"
+    private function normal(array $in): array
+    {
+        if (!array_key_exists('nama', $in) && array_key_exists('nama_pelanggan', $in)) {
+            $in['nama'] = $in['nama_pelanggan'];
+        }
+        return $in;
+    }
+
     public function listPelanggan(?string $keyword = null): array
     {
         if ($err = $this->cekAkses(['Admin', 'Kasir'], 'Tidak boleh melihat data pelanggan')) {
             return $err;
         }
-
-        $sql = 'SELECT id_pelanggan, nama_pelanggan, no_hp, alamat FROM pelanggan';
+        $sql = "SELECT id_user AS id_pelanggan, nama, no_hp, alamat, (status_akun = 'aktif') AS punya_akun
+                FROM users WHERE role = 'Pelanggan' AND status_akun <> 'nonaktif'";
         $par = [];
-
         if ($keyword !== null && trim($keyword) !== '') {
-            $sql .= ' WHERE nama_pelanggan LIKE ? OR no_hp LIKE ?';
+            $sql .= ' AND (nama LIKE ? OR no_hp LIKE ?)';
             $like = '%' . trim($keyword) . '%';
-            $par  = [$like, $like];
+            $par = [$like, $like];
         }
-
-        $sql .= ' ORDER BY nama_pelanggan';
-        $st = $this->db->prepare($sql);
+        $st = $this->db->prepare($sql . ' ORDER BY nama');
         $st->execute($par);
-
-        return $this->ok('Hasil pencarian pelanggan', $st->fetchAll());
+        $rows = $st->fetchAll();
+        foreach ($rows as &$r) {
+            $r['id_pelanggan'] = (int) $r['id_pelanggan'];
+            $r['punya_akun'] = (bool) $r['punya_akun'];
+        }
+        return $this->ok('Hasil pencarian pelanggan', $rows);
     }
 
-    // DFD 2.0: pencatatan dilakukan oleh Kasir (HP dan alamat opsional)
     public function createPelanggan(array $in): array
     {
         if ($err = $this->cekAkses(['Kasir'], 'Hanya Kasir yang boleh mencatat pelanggan')) {
             return $err;
         }
+        $in = $this->normal($in);
         if ($err = $this->validasi($in, true)) {
             return $err;
         }
-
-        $st = $this->db->prepare(
-            'INSERT INTO pelanggan (nama_pelanggan, no_hp, alamat) VALUES (?, ?, ?)'
+        $id = $this->buatTamu(
+            trim($in['nama']),
+            trim((string) ($in['no_hp'] ?? '')) ?: null,
+            trim((string) ($in['alamat'] ?? '')) ?: null
         );
-        $st->execute([
-            trim($in['nama_pelanggan']),
-            trim($in['no_hp'] ?? '') ?: null,
-            trim($in['alamat'] ?? '') ?: null,
-        ]);
-
-        return $this->ok('Pelanggan ditambahkan', [
-            'id_pelanggan' => (int) $this->db->lastInsertId(),
-        ]);
+        return $this->ok('Pelanggan ditambahkan', ['id_pelanggan' => $id]);
     }
 
-    // SRS F-03 (ubah). Tidak tergambar di DFD, dibatasi ke Kasir seperti pencatatan.
     public function updatePelanggan(int $id, array $in): array
     {
         if ($err = $this->cekAkses(['Kasir'], 'Hanya Kasir yang boleh mengubah data pelanggan')) {
             return $err;
         }
+        $in = $this->normal($in);
         if ($err = $this->validasi($in, false)) {
             return $err;
         }
-
-        $cek = $this->db->prepare('SELECT 1 FROM pelanggan WHERE id_pelanggan = ?');
+        $cek = $this->db->prepare("SELECT 1 FROM users WHERE id_user = ? AND role = 'Pelanggan' AND status_akun <> 'nonaktif'");
         $cek->execute([$id]);
         if (!$cek->fetch()) {
             return $this->gagal('TIDAK_DITEMUKAN', 'Pelanggan tidak ditemukan');
         }
-
         $set = [];
         $par = [];
-        foreach (['nama_pelanggan', 'no_hp', 'alamat'] as $k) {
+        foreach (['nama', 'no_hp', 'alamat'] as $k) {
             if (array_key_exists($k, $in)) {
                 $set[] = "$k = ?";
-                $par[] = trim($in[$k]) === '' ? null : trim($in[$k]);
+                $par[] = trim((string) $in[$k]) === '' ? null : trim((string) $in[$k]);
             }
         }
-
         if (!$set) {
             return $this->gagal('VALIDASI_GAGAL', 'Tidak ada data yang diubah');
         }
-
         $par[] = $id;
-        $this->db
-            ->prepare('UPDATE pelanggan SET ' . implode(', ', $set) . ' WHERE id_pelanggan = ?')
-            ->execute($par);
-
+        $this->db->prepare('UPDATE users SET ' . implode(', ', $set) . ' WHERE id_user = ?')->execute($par);
         return $this->ok('Pelanggan diperbarui', ['id_pelanggan' => $id]);
+    }
+
+    /** Form Kasir "Order baru": nama diketik bebas. Dicari dulu, dibuat sebagai pelanggan tamu bila belum ada. */
+    public function cariAtauBuatPelanggan(string $nama): array
+    {
+        if ($err = $this->cekAkses(['Kasir'], 'Hanya Kasir yang boleh mencatat pelanggan')) {
+            return $err;
+        }
+        $nama = trim($nama);
+        if ($nama === '' || mb_strlen($nama) > 100) {
+            return $this->gagal('VALIDASI_GAGAL', 'Nama pelanggan wajib diisi (maksimal 100 karakter)');
+        }
+        $st = $this->db->prepare(
+            "SELECT id_user, nama FROM users WHERE role = 'Pelanggan' AND status_akun <> 'nonaktif' AND LOWER(nama) = LOWER(?) ORDER BY id_user LIMIT 1"
+        );
+        $st->execute([$nama]);
+        $r = $st->fetch();
+        if ($r) {
+            return $this->ok('Pelanggan ditemukan', ['id_pelanggan' => (int) $r['id_user'], 'nama' => $r['nama'], 'baru' => false]);
+        }
+        return $this->ok('Pelanggan baru dicatat', ['id_pelanggan' => $this->buatTamu($nama), 'nama' => $nama, 'baru' => true]);
     }
 }
